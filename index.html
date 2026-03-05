@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Cat vs Objects - Multiplayer!</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #f8f8f8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Segoe UI', sans-serif;
+    overflow: hidden;
+  }
+  #gameCanvas {
+    border-radius: 16px;
+    cursor: pointer;
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.08);
+  }
+  #ui {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .stat {
+    color: #333;
+    font-size: 18px;
+    font-weight: 600;
+    background: rgba(255,255,255,0.9);
+    padding: 8px 18px;
+    border-radius: 20px;
+    backdrop-filter: blur(8px);
+    letter-spacing: 0.5px;
+    border: 1px solid #e0e0e0;
+  }
+  .stat span { color: #5B5FC7; }
+  .stat .timer-warn { color: #D13438; }
+
+  /* ─── Overlay Screens ─── */
+  .overlay {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(8px);
+    z-index: 20;
+    gap: 14px;
+  }
+  .overlay h1 {
+    color: #242424;
+    font-size: 44px;
+    font-weight: 800;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.06);
+  }
+  .overlay h2 {
+    color: #5B5FC7;
+    font-size: 24px;
+    font-weight: 700;
+  }
+  .overlay p {
+    color: #555;
+    font-size: 17px;
+    max-width: 440px;
+    text-align: center;
+    line-height: 1.6;
+  }
+  .btn {
+    margin-top: 8px;
+    padding: 14px 40px;
+    font-size: 20px;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    border: none;
+    border-radius: 14px;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+    box-shadow: 0 4px 20px rgba(99,102,241,0.4);
+    pointer-events: all;
+  }
+  .btn:hover { transform: scale(1.05); box-shadow: 0 6px 30px rgba(99,102,241,0.6); }
+  .btn:active { transform: scale(0.97); }
+  .btn-sm {
+    padding: 10px 28px;
+    font-size: 16px;
+    border-radius: 10px;
+  }
+  .hidden { display: none !important; }
+  .cat-emoji { font-size: 64px; line-height: 1; }
+  .subtitle { color: #888; font-size: 14px; }
+
+  /* ─── Player Setup ─── */
+  .player-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 340px;
+    margin-top: 8px;
+  }
+  .player-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .player-row label {
+    font-size: 15px;
+    font-weight: 600;
+    color: #555;
+    width: 28px;
+    flex-shrink: 0;
+  }
+  .player-row input {
+    flex: 1;
+    padding: 10px 14px;
+    border: 2px solid #e0e0e0;
+    border-radius: 10px;
+    font-size: 15px;
+    font-family: 'Segoe UI', sans-serif;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .player-row input:focus { border-color: #6366f1; }
+  .player-row .remove-btn {
+    width: 32px; height: 32px;
+    border: none; background: #fee2e2; color: #D13438;
+    border-radius: 8px; cursor: pointer; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s;
+  }
+  .player-row .remove-btn:hover { background: #fecaca; }
+  .add-player-btn {
+    padding: 8px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #6366f1;
+    background: #eef2ff;
+    border: 2px dashed #c7d2fe;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.15s;
+    align-self: center;
+  }
+  .add-player-btn:hover { background: #e0e7ff; }
+  .add-player-btn:disabled { opacity: 0.4; cursor: default; }
+  .player-count-hint {
+    font-size: 12px; color: #999; text-align: center;
+  }
+
+  /* ─── Settings Controls ─── */
+  .settings-area {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 380px;
+    margin-top: 6px;
+    padding: 16px 20px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+  }
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .setting-label {
+    font-size: 14px;
+    font-weight: 700;
+    color: #444;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .seg-group {
+    display: flex;
+    gap: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 2px solid #e0e0e0;
+  }
+  .seg-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'Segoe UI', sans-serif;
+    color: #555;
+    background: #fff;
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s;
+    border-right: 1px solid #e0e0e0;
+  }
+  .seg-btn:last-child { border-right: none; }
+  .seg-btn:hover { background: #f3f4f6; }
+  .seg-btn.active {
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    color: #fff;
+  }
+  .seg-btn.active:hover { background: linear-gradient(135deg, #5558e6, #7c4fe0); }
+  .difficulty-hint {
+    font-size: 11px;
+    color: #999;
+    text-align: center;
+    margin-top: -4px;
+    font-style: italic;
+  }
+
+  /* ─── Turn Intro Screen ─── */
+  .turn-player-name {
+    font-size: 36px;
+    font-weight: 800;
+    color: #5B5FC7;
+  }
+  .turn-number {
+    font-size: 16px;
+    font-weight: 600;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  /* ─── Scoreboard ─── */
+  .scoreboard {
+    width: 420px;
+    margin-top: 4px;
+  }
+  .scoreboard-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 20px;
+    background: #fff;
+    border: 1px solid #e8e8e8;
+    border-radius: 12px;
+    margin-bottom: 8px;
+    transition: transform 0.2s;
+  }
+  .scoreboard-row:first-child {
+    border: 2px solid #6366f1;
+    background: linear-gradient(135deg, #eef2ff, #f5f3ff);
+    transform: scale(1.03);
+  }
+  .scoreboard-rank {
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%;
+    font-size: 16px; font-weight: 800;
+    background: #f0f0f0; color: #555;
+  }
+  .scoreboard-row:nth-child(1) .scoreboard-rank { background: #fbbf24; color: #fff; }
+  .scoreboard-row:nth-child(2) .scoreboard-rank { background: #c0c0c0; color: #fff; }
+  .scoreboard-row:nth-child(3) .scoreboard-rank { background: #cd7f32; color: #fff; }
+  .scoreboard-name {
+    flex: 1;
+    font-size: 18px;
+    font-weight: 600;
+    color: #242424;
+  }
+  .scoreboard-score {
+    font-size: 22px;
+    font-weight: 800;
+    color: #5B5FC7;
+  }
+  .scoreboard-items {
+    font-size: 13px;
+    color: #888;
+    font-weight: 500;
+  }
+</style>
+</head>
+<body>
+
+<!-- ─── HUD ─── -->
+<div id="ui" class="hidden">
+  <div class="stat">🎮 <span id="playerNameDisplay">Player</span></div>
+  <div class="stat">Score: <span id="scoreDisplay">0</span></div>
+  <div class="stat">⏱️ <span id="timerDisplay">1:00</span></div>
+  <div class="stat">🎯 <span id="catchDisplay">0</span> caught</div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- ─── Setup Screen ─── -->
+<div id="setupScreen" class="overlay">
+  <div class="cat-emoji">😼</div>
+  <h1>Cat vs Objects</h1>
+  <p>The cat is pushing things off the shelf! Take turns catching as many items as you can!</p>
+  <p class="subtitle">Enter player names (2-4 players)</p>
+  <div class="player-setup" id="playerInputs">
+    <div class="player-row" data-idx="0">
+      <label>P1</label>
+      <input type="text" placeholder="Player 1 name" maxlength="16" value="" />
+    </div>
+    <div class="player-row" data-idx="1">
+      <label>P2</label>
+      <input type="text" placeholder="Player 2 name" maxlength="16" value="" />
+    </div>
+  </div>
+  <button class="add-player-btn" id="addPlayerBtn">+ Add Player</button>
+  <p class="player-count-hint" id="playerCountHint">2 / 4 players</p>
+
+  <div class="settings-area">
+    <div class="setting-row">
+      <div class="setting-label">⏱️ Timer</div>
+      <div class="seg-group" id="timerOptions">
+        <button class="seg-btn" data-val="30">30s</button>
+        <button class="seg-btn active" data-val="60">60s</button>
+        <button class="seg-btn" data-val="90">90s</button>
+        <button class="seg-btn" data-val="120">2min</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">🎯 Difficulty</div>
+      <div class="seg-group" id="difficultyOptions">
+        <button class="seg-btn" data-val="easy">Easy</button>
+        <button class="seg-btn" data-val="medium">Medium</button>
+        <button class="seg-btn active" data-val="hard">Hard</button>
+      </div>
+    </div>
+    <div class="difficulty-hint" id="difficultyHint">Current speed — full challenge!</div>
+  </div>
+
+  <button class="btn" id="startGameBtn">Start Game</button>
+</div>
+
+<!-- ─── Turn Intro Screen ─── -->
+<div id="turnScreen" class="overlay hidden">
+  <div class="cat-emoji">🐱</div>
+  <div class="turn-number" id="turnLabel">TURN 1 OF 2</div>
+  <div class="turn-player-name" id="turnPlayerName">Player 1</div>
+  <p id="turnTimerHint">Get ready to catch! You have 60 seconds.</p>
+  <button class="btn" id="turnStartBtn">Ready!</button>
+</div>
+
+<!-- ─── Scoreboard Screen ─── -->
+<div id="scoreboardScreen" class="overlay hidden">
+  <div class="cat-emoji">🏆</div>
+  <h1>Scoreboard</h1>
+  <div class="scoreboard" id="scoreboardList"></div>
+  <button class="btn" id="playAgainBtn">Play Again</button>
+</div>
+
+<script>
+// ─── Canvas Setup ───
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = 800, H = 600;
+canvas.width = W;
+canvas.height = H;
+
+// ─── Base Constants ───
+const BASE_TURN_DURATION = 60;
+const BASE_SPAWN_INTERVAL = 120;
+const BASE_GRAVITY = 0.0175;
+const shelfY = 110;
+const floorY = H - 30;
+
+// ─── Settings (set from setup screen) ───
+let selectedTimer = 60;
+let selectedDifficulty = 'hard';
+let speedMultiplier = 1.0;  // 1.0 = hard, 0.7 = medium, 0.2 = easy
+
+const DIFFICULTY_MAP = {
+  easy:   { multiplier: 0.2, label: '80% slower — relaxed & chill 🐌' },
+  medium: { multiplier: 0.7, label: '30% slower — a fair challenge 🎯' },
+  hard:   { multiplier: 1.0, label: 'Current speed — full challenge! 🔥' },
+};
+
+const OBJECT_TYPES = [
+  { emoji: '🏺', name: 'Vase', size: 36, points: 10, weight: 1 },
+  { emoji: '☕', name: 'Cup', size: 30, points: 15, weight: 0.8 },
+  { emoji: '📱', name: 'Phone', size: 32, points: 25, weight: 1.2 },
+  { emoji: '🪴', name: 'Plant', size: 38, points: 10, weight: 1 },
+  { emoji: '🐟', name: 'Fish Bowl', size: 40, points: 20, weight: 1.1 },
+  { emoji: '💎', name: 'Diamond', size: 28, points: 50, weight: 0.6 },
+  { emoji: '🎮', name: 'Controller', size: 32, points: 30, weight: 0.9 },
+  { emoji: '🕰️', name: 'Clock', size: 36, points: 15, weight: 1 },
+  { emoji: '🧸', name: 'Teddy', size: 36, points: 20, weight: 0.7 },
+  { emoji: '🍰', name: 'Cake', size: 34, points: 35, weight: 0.8 },
+];
+
+// ─── Multiplayer State ───
+let players = []; // { name, score, caught, combo, maxCombo }
+let currentPlayerIndex = 0;
+
+// ─── Per-Turn Game State ───
+let gameRunning = false;
+let score = 0;
+let caught = 0;
+let combo = 0;
+let maxCombo = 0;
+let spawnTimer = 0;
+let objects = [];
+let particles = [];
+let savedTexts = [];
+let catPushAnim = 0;
+let catX = W / 2;
+let catTargetX = W / 2;
+let catDirection = 1;
+let turnStartTime = 0;
+let timeRemaining = selectedTimer;
+
+// ─── DOM Refs ───
+const uiEl = document.getElementById('ui');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const timerDisplay = document.getElementById('timerDisplay');
+const catchDisplay = document.getElementById('catchDisplay');
+const playerNameDisplay = document.getElementById('playerNameDisplay');
+
+const setupScreen = document.getElementById('setupScreen');
+const playerInputs = document.getElementById('playerInputs');
+const addPlayerBtn = document.getElementById('addPlayerBtn');
+const playerCountHint = document.getElementById('playerCountHint');
+
+const turnScreen = document.getElementById('turnScreen');
+const turnLabel = document.getElementById('turnLabel');
+const turnPlayerName = document.getElementById('turnPlayerName');
+
+const scoreboardScreen = document.getElementById('scoreboardScreen');
+const scoreboardList = document.getElementById('scoreboardList');
+
+// ─── Settings Selectors ───
+const difficultyHint = document.getElementById('difficultyHint');
+
+function initSettingsListeners() {
+  document.getElementById('timerOptions').addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    document.querySelectorAll('#timerOptions .seg-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedTimer = parseInt(btn.dataset.val);
+  });
+
+  document.getElementById('difficultyOptions').addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    document.querySelectorAll('#difficultyOptions .seg-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedDifficulty = btn.dataset.val;
+    speedMultiplier = DIFFICULTY_MAP[selectedDifficulty].multiplier;
+    difficultyHint.textContent = DIFFICULTY_MAP[selectedDifficulty].label;
+  });
+}
+initSettingsListeners();
+
+// ─── Setup Screen Logic ───
+let playerCount = 2;
+
+function updateSetupUI() {
+  playerCountHint.textContent = `${playerCount} / 4 players`;
+  addPlayerBtn.disabled = playerCount >= 4;
+}
+
+addPlayerBtn.addEventListener('click', () => {
+  if (playerCount >= 4) return;
+  playerCount++;
+  const row = document.createElement('div');
+  row.className = 'player-row';
+  row.dataset.idx = playerCount - 1;
+  row.innerHTML = `
+    <label>P${playerCount}</label>
+    <input type="text" placeholder="Player ${playerCount} name" maxlength="16" />
+    <button class="remove-btn" title="Remove">&times;</button>
+  `;
+  row.querySelector('.remove-btn').addEventListener('click', () => {
+    row.remove();
+    playerCount--;
+    // Re-label
+    const rows = playerInputs.querySelectorAll('.player-row');
+    rows.forEach((r, i) => {
+      r.querySelector('label').textContent = `P${i + 1}`;
+      r.querySelector('input').placeholder = `Player ${i + 1} name`;
+    });
+    updateSetupUI();
+  });
+  playerInputs.appendChild(row);
+  row.querySelector('input').focus();
+  updateSetupUI();
+});
+
+document.getElementById('startGameBtn').addEventListener('click', () => {
+  const inputs = playerInputs.querySelectorAll('input');
+  players = [];
+  inputs.forEach((inp, i) => {
+    const name = inp.value.trim() || `Player ${i + 1}`;
+    players.push({ name, score: 0, caught: 0, combo: 0, maxCombo: 0 });
+  });
+  if (players.length < 2) return;
+  currentPlayerIndex = 0;
+  setupScreen.classList.add('hidden');
+  showTurnIntro();
+});
+
+// ─── Turn Intro ───
+function showTurnIntro() {
+  const p = players[currentPlayerIndex];
+  turnLabel.textContent = `TURN ${currentPlayerIndex + 1} OF ${players.length}`;
+  turnPlayerName.textContent = p.name;
+  const timerLabel = selectedTimer >= 60 ? `${selectedTimer / 60} minute${selectedTimer > 60 ? 's' : ''}` : `${selectedTimer} seconds`;
+  document.getElementById('turnTimerHint').textContent = `Get ready to catch! You have ${timerLabel}. (${selectedDifficulty.charAt(0).toUpperCase() + selectedDifficulty.slice(1)} mode)`;
+  turnScreen.classList.remove('hidden');
+  scoreboardScreen.classList.add('hidden');
+
+  // Draw idle canvas
+  drawIdleCanvas();
+}
+
+document.getElementById('turnStartBtn').addEventListener('click', () => {
+  turnScreen.classList.add('hidden');
+  startTurn();
+});
+
+// ─── Start a Player's Turn ───
+function startTurn() {
+  gameRunning = true;
+  score = 0;
+  caught = 0;
+  combo = 0;
+  maxCombo = 0;
+  spawnTimer = 0;
+  objects = [];
+  particles = [];
+  savedTexts = [];
+  catX = W / 2;
+  catTargetX = W / 2;
+  catPushAnim = 0;
+  turnStartTime = Date.now();
+  timeRemaining = selectedTimer;
+
+  uiEl.classList.remove('hidden');
+  playerNameDisplay.textContent = players[currentPlayerIndex].name;
+  updateHUD();
+  requestAnimationFrame(gameLoop);
+}
+
+// ─── End Turn ───
+function endTurn() {
+  gameRunning = false;
+  uiEl.classList.add('hidden');
+
+  // Save this player's results
+  const p = players[currentPlayerIndex];
+  p.score = score;
+  p.caught = caught;
+  p.maxCombo = maxCombo;
+
+  currentPlayerIndex++;
+  if (currentPlayerIndex < players.length) {
+    // Next player's turn
+    showTurnIntro();
+  } else {
+    // All done — show scoreboard
+    showScoreboard();
+  }
+}
+
+// ─── Scoreboard ───
+function showScoreboard() {
+  // Sort by score descending
+  const sorted = [...players].sort((a, b) => b.score - a.score);
+  scoreboardList.innerHTML = '';
+  sorted.forEach((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'scoreboard-row';
+    const medal = i === 0 ? '👑' : '';
+    row.innerHTML = `
+      <div class="scoreboard-rank">${i + 1}</div>
+      <div class="scoreboard-name">${medal} ${p.name}</div>
+      <div style="text-align:right">
+        <div class="scoreboard-score">${p.score}</div>
+        <div class="scoreboard-items">${p.caught} items · x${p.maxCombo || 1} best combo</div>
+      </div>
+    `;
+    scoreboardList.appendChild(row);
+  });
+  scoreboardScreen.classList.remove('hidden');
+}
+
+document.getElementById('playAgainBtn').addEventListener('click', () => {
+  scoreboardScreen.classList.add('hidden');
+  // Reset settings UI to match current selections
+  document.querySelectorAll('#timerOptions .seg-btn').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.val) === selectedTimer);
+  });
+  document.querySelectorAll('#difficultyOptions .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.val === selectedDifficulty);
+  });
+  difficultyHint.textContent = DIFFICULTY_MAP[selectedDifficulty].label;
+  // Reset and show setup
+  playerCount = 2;
+  playerInputs.innerHTML = `
+    <div class="player-row" data-idx="0">
+      <label>P1</label>
+      <input type="text" placeholder="Player 1 name" maxlength="16" />
+    </div>
+    <div class="player-row" data-idx="1">
+      <label>P2</label>
+      <input type="text" placeholder="Player 2 name" maxlength="16" />
+    </div>
+  `;
+  updateSetupUI();
+  setupScreen.classList.remove('hidden');
+  drawIdleCanvas();
+});
+
+// ─── Click Handler ───
+canvas.addEventListener('click', (e) => {
+  if (!gameRunning) return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = W / rect.width;
+  const scaleY = H / rect.height;
+  const mx = (e.clientX - rect.left) * scaleX;
+  const my = (e.clientY - rect.top) * scaleY;
+
+  for (let i = objects.length - 1; i >= 0; i--) {
+    const obj = objects[i];
+    const dx = mx - obj.x;
+    const dy = my - obj.y;
+    const hitRadius = obj.type.size * 1.8;
+    if (dx * dx + dy * dy < hitRadius * hitRadius) {
+      catchObject(i);
+      return;
+    }
+  }
+});
+
+// ─── Spawn Object ───
+function spawnObject() {
+  const type = OBJECT_TYPES[Math.floor(Math.random() * OBJECT_TYPES.length)];
+  const margin = 80;
+  const targetX = margin + Math.random() * (W - 2 * margin);
+  catTargetX = targetX;
+  catDirection = targetX > catX ? 1 : -1;
+
+  objects.push({
+    x: targetX + catDirection * 30,
+    y: shelfY + 10,
+    vy: 0,
+    vx: catDirection * (0.2 + Math.random() * 0.4) * speedMultiplier,
+    rotation: 0,
+    rotSpeed: (Math.random() - 0.5) * 0.12,
+    type,
+    alive: true,
+    spawnDelay: 20,
+  });
+  catPushAnim = 20;
+}
+
+// ─── Catch Object ───
+function catchObject(index) {
+  const obj = objects[index];
+  if (!obj.alive) return;
+
+  combo++;
+  caught++;
+  if (combo > maxCombo) maxCombo = combo;
+  const comboMultiplier = Math.min(combo, 5);
+  const points = obj.type.points * comboMultiplier;
+  score += points;
+
+  for (let i = 0; i < 12; i++) {
+    particles.push({
+      x: obj.x, y: obj.y,
+      vx: (Math.random() - 0.5) * 6,
+      vy: (Math.random() - 0.5) * 6,
+      life: 30 + Math.random() * 20, maxLife: 50,
+      color: `hsl(${50 + Math.random() * 30}, 100%, ${60 + Math.random() * 20}%)`,
+      size: 3 + Math.random() * 4,
+    });
+  }
+
+  let label = `+${points}`;
+  if (combo > 1) label += ` x${comboMultiplier}`;
+  savedTexts.push({ x: obj.x, y: obj.y, text: label, life: 50, maxLife: 50,
+    color: combo >= 5 ? '#f59e0b' : combo >= 3 ? '#a78bfa' : '#34d399' });
+  savedTexts.push({ x: obj.x, y: obj.y - 24, text: `Saved ${obj.type.emoji}`, life: 40, maxLife: 40, color: '#4b5563' });
+
+  objects.splice(index, 1);
+  updateHUD();
+}
+
+// ─── Miss Object (no life penalty, just combo reset) ───
+function missObject(index) {
+  const obj = objects[index];
+  combo = 0;
+
+  for (let i = 0; i < 16; i++) {
+    particles.push({
+      x: obj.x, y: floorY,
+      vx: (Math.random() - 0.5) * 8,
+      vy: -Math.random() * 6,
+      life: 30 + Math.random() * 20, maxLife: 50,
+      color: `hsl(${Math.random() * 30}, 80%, ${50 + Math.random() * 20}%)`,
+      size: 2 + Math.random() * 3,
+    });
+  }
+  savedTexts.push({ x: obj.x, y: floorY - 20, text: '💔 Smashed!', life: 40, maxLife: 40, color: '#D13438' });
+
+  objects.splice(index, 1);
+}
+
+// ─── HUD Update ───
+function updateHUD() {
+  scoreDisplay.textContent = score;
+  catchDisplay.textContent = caught;
+  const secs = Math.max(0, Math.ceil(timeRemaining));
+  const m = Math.floor(secs / 60);
+  const s = Math.floor(secs % 60);
+  const formatted = `${m}:${String(s).padStart(2, '0')}`;
+  timerDisplay.textContent = formatted;
+  timerDisplay.className = secs <= 10 ? 'timer-warn' : '';
+}
+
+// ─── Drawing ───
+function drawCat(x, y, pushing, direction) {
+  ctx.save();
+  ctx.translate(x, y);
+  const breathe = Math.sin(Date.now() * 0.003) * 2;
+  const pushOffset = pushing > 0 ? Math.sin(pushing * 0.3) * 8 * direction : 0;
+
+  ctx.fillStyle = '#4a4a4a';
+  ctx.beginPath();
+  ctx.ellipse(pushOffset, breathe, 28, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const headX = pushOffset + direction * 18;
+  const headY = -14 + breathe;
+  ctx.fillStyle = '#555';
+  ctx.beginPath();
+  ctx.arc(headX, headY, 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#4a4a4a';
+  ctx.beginPath();
+  ctx.moveTo(headX - 12, headY - 10); ctx.lineTo(headX - 16, headY - 26); ctx.lineTo(headX - 4, headY - 14);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(headX + 12, headY - 10); ctx.lineTo(headX + 16, headY - 26); ctx.lineTo(headX + 4, headY - 14);
+  ctx.fill();
+
+  ctx.fillStyle = '#e8a0bf';
+  ctx.beginPath();
+  ctx.moveTo(headX - 11, headY - 12); ctx.lineTo(headX - 14, headY - 23); ctx.lineTo(headX - 6, headY - 14);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(headX + 11, headY - 12); ctx.lineTo(headX + 14, headY - 23); ctx.lineTo(headX + 6, headY - 14);
+  ctx.fill();
+
+  const eyeOpen = pushing > 10 ? 0.3 : 1;
+  ctx.fillStyle = '#90EE90';
+  ctx.beginPath(); ctx.ellipse(headX - 6, headY - 2, 4, 4 * eyeOpen, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(headX + 6, headY - 2, 4, 4 * eyeOpen, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = '#111';
+  ctx.beginPath(); ctx.ellipse(headX - 6 + direction * 1.5, headY - 2, 2, 3 * eyeOpen, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(headX + 6 + direction * 1.5, headY - 2, 2, 3 * eyeOpen, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = '#e8a0bf';
+  ctx.beginPath();
+  ctx.moveTo(headX, headY + 3); ctx.lineTo(headX - 3, headY + 6); ctx.lineTo(headX + 3, headY + 6);
+  ctx.fill();
+
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(headX + direction * 2, headY + 8, 4, 0.1, Math.PI - 0.1); ctx.stroke();
+
+  ctx.strokeStyle = '#888'; ctx.lineWidth = 0.8;
+  for (let side = -1; side <= 1; side += 2) {
+    for (let j = -1; j <= 1; j++) {
+      ctx.beginPath();
+      ctx.moveTo(headX + side * 8, headY + 5 + j * 3);
+      ctx.lineTo(headX + side * 24, headY + 3 + j * 5);
+      ctx.stroke();
+    }
+  }
+
+  ctx.strokeStyle = '#4a4a4a'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  const tailWag = Math.sin(Date.now() * 0.005) * 15;
+  ctx.beginPath();
+  ctx.moveTo(-direction * 20 + pushOffset, 5 + breathe);
+  ctx.quadraticCurveTo(-direction * 40 + pushOffset, -10 + breathe + tailWag, -direction * 50 + pushOffset, -25 + breathe + tailWag);
+  ctx.stroke();
+
+  if (pushing > 5) {
+    ctx.fillStyle = '#555';
+    ctx.beginPath();
+    ctx.ellipse(pushOffset + direction * 35, 10 + breathe, 8, 6, direction * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawShelf() {
+  const grad = ctx.createLinearGradient(0, shelfY + 20, 0, shelfY + 40);
+  grad.addColorStop(0, '#C4A882'); grad.addColorStop(1, '#A88B6A');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.roundRect(30, shelfY + 20, W - 60, 18, 4); ctx.fill();
+  ctx.fillStyle = '#D4B896';
+  ctx.fillRect(30, shelfY + 20, W - 60, 3);
+}
+
+function drawFloor() {
+  const grad = ctx.createLinearGradient(0, floorY, 0, H);
+  grad.addColorStop(0, '#E8E8E8'); grad.addColorStop(1, '#D8D8D8');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, floorY, W, H - floorY);
+  ctx.strokeStyle = '#C0C0C0'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, floorY); ctx.lineTo(W, floorY); ctx.stroke();
+}
+
+function drawBackground() {
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#D0D0D0';
+  const spacing = 24;
+  for (let x = spacing; x < W; x += spacing) {
+    for (let y = spacing; y < H; y += spacing) {
+      ctx.beginPath(); ctx.arc(x, y, 1.2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function drawIdleCanvas() {
+  drawBackground();
+  drawFloor();
+  drawShelf();
+  drawCat(W / 2, shelfY - 2, 0, 1);
+}
+
+// ─── Game Loop ───
+function gameLoop() {
+  if (!gameRunning) return;
+
+  // Timer
+  const elapsed = (Date.now() - turnStartTime) / 1000;
+  timeRemaining = selectedTimer - elapsed;
+  if (timeRemaining <= 0) {
+    timeRemaining = 0;
+    updateHUD();
+    endTurn();
+    return;
+  }
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.globalAlpha = 1;
+  drawBackground();
+  drawFloor();
+  drawShelf();
+
+  // Timer bar at top of canvas
+  const pct = timeRemaining / selectedTimer;
+  const barColor = timeRemaining <= 10 ? '#D13438' : timeRemaining <= 20 ? '#CA5010' : '#5B5FC7';
+  ctx.fillStyle = barColor;
+  ctx.fillRect(0, 0, W * pct, 4);
+
+  // Cat movement
+  const catSpeed = 2;
+  if (Math.abs(catX - catTargetX) > catSpeed) {
+    catX += catSpeed * Math.sign(catTargetX - catX);
+    catDirection = catTargetX > catX ? 1 : -1;
+  }
+
+  if (catPushAnim > 0) catPushAnim--;
+  drawCat(catX, shelfY - 2, catPushAnim, catDirection);
+
+  // Spawn — gets faster as time goes on, scaled by difficulty
+  const effectiveSpawnInterval = BASE_SPAWN_INTERVAL / speedMultiplier;
+  const elapsedPct = elapsed / selectedTimer;
+  const dynamicInterval = Math.max(30, effectiveSpawnInterval * (1 - elapsedPct * 0.5));
+  spawnTimer++;
+  if (spawnTimer >= dynamicInterval) {
+    spawnTimer = 0;
+    spawnObject();
+  }
+
+  // Objects
+  for (let i = objects.length - 1; i >= 0; i--) {
+    const obj = objects[i];
+
+    if (obj.spawnDelay > 0) {
+      obj.spawnDelay--;
+      ctx.save(); ctx.globalAlpha = 1;
+      ctx.font = `${obj.type.size}px serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(obj.type.emoji, obj.x, shelfY + 8);
+      ctx.restore();
+      continue;
+    }
+
+    obj.vy += BASE_GRAVITY * speedMultiplier * obj.type.weight;
+    obj.x += obj.vx;
+    obj.y += obj.vy;
+    obj.rotation += obj.rotSpeed;
+
+    if (obj.x < 20 || obj.x > W - 20) {
+      obj.vx *= -0.6;
+      obj.x = Math.max(20, Math.min(W - 20, obj.x));
+    }
+
+    if (obj.y >= floorY - obj.type.size / 2) {
+      missObject(i);
+      continue;
+    }
+
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.translate(obj.x, obj.y);
+    ctx.rotate(obj.rotation);
+
+    // Shadow (isolated so its fillStyle doesn't affect emoji)
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.1)';
+    ctx.beginPath();
+    ctx.ellipse(3, 3, obj.type.size / 2, obj.type.size / 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000000';
+    ctx.font = `${obj.type.size}px serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(obj.type.emoji, 0, 0);
+
+    const distToFloor = floorY - obj.y;
+    if (distToFloor < 150) {
+      const urgency = 1 - distToFloor / 150;
+      ctx.strokeStyle = `rgba(209, 52, 56, ${urgency * 0.6})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, obj.type.size / 2 + 4, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy; p.vy += 0.1; p.vx *= 0.98; p.life--;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    ctx.globalAlpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (p.life / p.maxLife), 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Floating texts
+  for (let i = savedTexts.length - 1; i >= 0; i--) {
+    const t = savedTexts[i];
+    t.y -= 1.2; t.life--;
+    if (t.life <= 0) { savedTexts.splice(i, 1); continue; }
+    ctx.globalAlpha = t.life / t.maxLife;
+    ctx.font = 'bold 16px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.text, t.x, t.y);
+    ctx.globalAlpha = 1;
+  }
+
+  // Combo
+  if (combo >= 2) {
+    ctx.save();
+    ctx.font = 'bold 14px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = combo >= 5 ? '#f59e0b' : '#a78bfa';
+    ctx.globalAlpha = 0.8 + Math.sin(Date.now() * 0.01) * 0.2;
+    ctx.fillText(`🔥 Combo x${Math.min(combo, 5)}`, W / 2, 72);
+    ctx.restore();
+  }
+
+  updateHUD();
+  requestAnimationFrame(gameLoop);
+}
+
+// ─── Boot ───
+drawIdleCanvas();
+</script>
+</body>
+</html>
